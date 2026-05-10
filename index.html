@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PANDEMIC TRACKER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@400;700&display=swap" rel="stylesheet"/>
+<style>
+/* ── Reset & Base ─────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  outline: none;
+}
+
+:root {
+  --bg:        #1a1a1e;
+  --surface:   #222226;
+  --surface2:  #2a2a2f;
+  --border:    #3a3a40;
+  --text:      #f0f0f5;
+  --muted:     #8e8e9a;
+  --red:       #e03030;
+  --red-soft:  rgba(224,48,48,0.18);
+  --grey-dot:  #606068;
+  --cure:      #30c060;
+  --cure-soft: rgba(48,192,96,0.18);
+  --nm-light:  rgba(255,255,255,0.04);
+  --nm-dark:   rgba(0,0,0,0.45);
+  --radius:    18px;
+  --font: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+
+/* ── Neumorphic helpers ───────────────────────────────────── */
+.nm {
+  background: var(--surface);
+  box-shadow:
+    6px 6px 14px var(--nm-dark),
+    -3px -3px 8px var(--nm-light);
+}
+.nm-inset {
+  background: var(--surface);
+  box-shadow:
+    inset 4px 4px 10px var(--nm-dark),
+    inset -2px -2px 6px var(--nm-light);
+}
+
+/* ── Layout ───────────────────────────────────────────────── */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  gap: 0;
+}
+
+/* ── Top Bar ──────────────────────────────────────────────── */
+#topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+  z-index: 10;
+  flex-shrink: 0;
+  gap: 16px;
+}
+
+#virus-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#virus-title .dot-pulse {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 0 var(--red-soft);
+  animation: pulse 1.8s ease-out infinite;
+  flex-shrink: 0;
+}
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(224,48,48,0.6); }
+  70%  { box-shadow: 0 0 0 10px rgba(224,48,48,0); }
+  100% { box-shadow: 0 0 0 0 rgba(224,48,48,0); }
+}
+#virus-title h1 {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+#global-stats {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.gstat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 50px;
+  background: var(--surface2);
+  box-shadow:
+    3px 3px 8px var(--nm-dark),
+    -1px -1px 4px var(--nm-light);
+}
+.gstat svg { flex-shrink: 0; }
+.gstat-val {
+  font-size: 13px;
+  font-weight: 700;
+}
+.gstat-label {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+#update-badge {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  text-align: right;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+#update-badge span { color: var(--text); font-weight: 700; }
+
+/* ── Main Area ────────────────────────────────────────────── */
+#main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Map ──────────────────────────────────────────────────── */
+#map-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+#map-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  will-change: transform;
+}
+#map-svg:active { cursor: grabbing; }
+
+/* Country paths */
+.country {
+  fill: #2e2e35;
+  stroke: #1a1a1e;
+  stroke-width: 0.5;
+  transition: fill 0.2s;
+  cursor: pointer;
+}
+.country:hover { fill: #3a3a44; }
+.country.selected { fill: #383840; }
+.country.infected { fill: #3a2020; }
+.country.infected:hover { fill: #442828; }
+
+/* Overlay markers */
+.marker-group { pointer-events: none; }
+.infected-ring {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.5;
+  opacity: 0.55;
+  animation: ring-breathe 2s ease-in-out infinite;
+}
+@keyframes ring-breathe {
+  0%,100% { r: 7; opacity: 0.55; }
+  50%      { r: 9; opacity: 0.3; }
+}
+.infected-dot { fill: var(--red); }
+
+.cure-icon { font-size: 10px; }
+
+/* ── Side Panel ───────────────────────────────────────────── */
+#panel {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateX(300px);
+  transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+  will-change: transform;
+  z-index: 5;
+}
+#panel.open {
+  transform: translateX(0);
+}
+
+#panel-header {
+  padding: 20px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+#panel-country-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--text);
+}
+#panel-headline {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
+}
+
+#panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: none;
+}
+#panel-body::-webkit-scrollbar { display: none; }
+
+.stat-card {
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface2);
+  box-shadow:
+    4px 4px 10px var(--nm-dark),
+    -2px -2px 6px var(--nm-light);
+}
+.stat-icon {
+  width: 42px; height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.stat-icon.red-bg  { background: var(--red-soft); }
+.stat-icon.grey-bg { background: rgba(96,96,104,0.18); }
+.stat-icon.green-bg { background: var(--cure-soft); }
+.stat-icon.pop-bg  { background: rgba(100,160,255,0.12); }
+
+.stat-info { flex: 1; }
+.stat-val {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+.stat-val.red   { color: var(--red); }
+.stat-val.grey  { color: var(--grey-dot); }
+.stat-val.green { color: var(--cure); }
+.stat-val.blue  { color: #64a0ff; }
+
+.stat-label {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  margin-top: 4px;
+}
+
+/* Population live ticker */
+#pop-live {
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+}
+.live-tick { color: var(--cure); font-weight: 700; }
+.live-tick.death { color: var(--red); }
+
+#panel-close {
+  margin: 0 16px 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface2);
+  box-shadow:
+    3px 3px 8px var(--nm-dark),
+    -1px -1px 4px var(--nm-light);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s;
+  border: none;
+  font-family: var(--font);
+  flex-shrink: 0;
+}
+#panel-close:hover { color: var(--text); }
+
+/* ── SVG Icons (inline) ────────────────────────────────────── */
+/* defined in JS as strings */
+
+/* ── Tooltip ──────────────────────────────────────────────── */
+#tooltip {
+  position: fixed;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 100;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+/* ── Scrollbar (panel) ────────────────────────────────────── */
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div id="virus-title">
+      <div class="dot-pulse"></div>
+      <h1 id="virus-name-label">NEXUS-7 · PANDEMIC TRACKER</h1>
+    </div>
+
+    <div id="global-stats">
+      <div class="gstat">
+        <!-- virus icon -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="5" fill="#e03030"/>
+          <line x1="12" y1="2" x2="12" y2="7" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="12" y1="17" x2="12" y2="22" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="2" y1="12" x2="7" y2="12" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="17" y1="12" x2="22" y2="12" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="5.6" y1="5.6" x2="8.8" y2="8.8" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="15.2" y1="15.2" x2="18.4" y2="18.4" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="18.4" y1="5.6" x2="15.2" y2="8.8" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+          <line x1="8.8" y1="15.2" x2="5.6" y2="18.4" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="gstat-val" id="global-infected" style="color:#e03030">0</div>
+          <div class="gstat-label">Infected</div>
+        </div>
+      </div>
+      <div class="gstat">
+        <!-- skull icon -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="#606068">
+          <path d="M12 2C7 2 3 6 3 11c0 3 1.5 5.5 4 7v2a1 1 0 001 1h8a1 1 0 001-1v-2c2.5-1.5 4-4 4-7 0-5-4-9-9-9z"/>
+          <circle cx="9" cy="11" r="2" fill="#1a1a1e"/>
+          <circle cx="15" cy="11" r="2" fill="#1a1a1e"/>
+          <rect x="10" y="18" width="1.5" height="2" rx="0.5" fill="#1a1a1e"/>
+          <rect x="12.5" y="18" width="1.5" height="2" rx="0.5" fill="#1a1a1e"/>
+        </svg>
+        <div>
+          <div class="gstat-val" id="global-dead" style="color:#606068">0</div>
+          <div class="gstat-label">Dead</div>
+        </div>
+      </div>
+      <div class="gstat">
+        <!-- cure icon -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <rect x="10" y="3" width="4" height="18" rx="2" fill="#30c060"/>
+          <rect x="3" y="10" width="18" height="4" rx="2" fill="#30c060"/>
+        </svg>
+        <div>
+          <div class="gstat-val" id="global-cured" style="color:#30c060">0</div>
+          <div class="gstat-label">Cured</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="update-badge">
+      DATA UPDATED<br/><span id="update-time">—</span>
+    </div>
+  </div>
+
+  <!-- MAP + PANEL -->
+  <div id="main">
+    <div id="map-wrap">
+      <svg id="map-svg" viewBox="0 0 2000 1001" preserveAspectRatio="xMidYMid meet">
+        <g id="countries-group"></g>
+        <g id="markers-group"></g>
+      </svg>
+    </div>
+
+    <div id="panel">
+      <div id="panel-header">
+        <div id="panel-country-name">—</div>
+        <div id="panel-headline">Select a country</div>
+      </div>
+      <div id="panel-body">
+        <!-- Population -->
+        <div class="stat-card">
+          <div class="stat-icon pop-bg">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <circle cx="9" cy="7" r="4" fill="#64a0ff"/>
+              <circle cx="17" cy="9" r="3" fill="#64a0ff" opacity="0.6"/>
+              <path d="M2 20c0-4 3-6 7-6s7 2 7 6" stroke="#64a0ff" stroke-width="2" stroke-linecap="round" fill="none"/>
+              <path d="M16 14c2 0 4 1 4 4" stroke="#64a0ff" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.6"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <div class="stat-val blue" id="p-population">—</div>
+            <div class="stat-label">Population</div>
+            <div id="pop-live">
+              <span>+<span class="live-tick" id="live-births">0</span> born</span>
+              <span>−<span class="live-tick death" id="live-deaths">0</span> died</span>
+            </div>
+          </div>
+        </div>
+        <!-- Infected -->
+        <div class="stat-card">
+          <div class="stat-icon red-bg">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="5" fill="#e03030"/>
+              <line x1="12" y1="2" x2="12" y2="7" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="12" y1="17" x2="12" y2="22" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="2" y1="12" x2="7" y2="12" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="17" y1="12" x2="22" y2="12" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="5.6" y1="5.6" x2="8.8" y2="8.8" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="15.2" y1="15.2" x2="18.4" y2="18.4" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="18.4" y1="5.6" x2="15.2" y2="8.8" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+              <line x1="8.8" y1="15.2" x2="5.6" y2="18.4" stroke="#e03030" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <div class="stat-val red" id="p-infected">0</div>
+            <div class="stat-label">Infected</div>
+          </div>
+        </div>
+        <!-- Dead -->
+        <div class="stat-card">
+          <div class="stat-icon grey-bg">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#606068">
+              <path d="M12 2C7 2 3 6 3 11c0 3 1.5 5.5 4 7v2a1 1 0 001 1h8a1 1 0 001-1v-2c2.5-1.5 4-4 4-7 0-5-4-9-9-9z"/>
+              <circle cx="9" cy="11" r="2" fill="#1a1a1e"/>
+              <circle cx="15" cy="11" r="2" fill="#1a1a1e"/>
+              <rect x="10" y="18" width="1.5" height="2" rx="0.5" fill="#1a1a1e"/>
+              <rect x="12.5" y="18" width="1.5" height="2" rx="0.5" fill="#1a1a1e"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <div class="stat-val grey" id="p-dead">0</div>
+            <div class="stat-label">Deaths</div>
+          </div>
+        </div>
+        <!-- Cured -->
+        <div class="stat-card">
+          <div class="stat-icon green-bg">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M9 12l2 2 4-4" stroke="#30c060" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 3C7 3 3 7 3 12s4 9 9 9 9-4 9-9-4-9-9-9z" stroke="#30c060" stroke-width="2" fill="none"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <div class="stat-val green" id="p-cured">0</div>
+            <div class="stat-label">Cured</div>
+          </div>
+        </div>
+      </div>
+      <button id="panel-close">✕ &nbsp; CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   DATA — edit this block to update the tracker
+   ═══════════════════════════════════════════════════════════ */
+const VIRUS_NAME = "NEXUS-7";
+const DATA_UPDATED = "2026-05-10T08:30:00Z";
+
+const COUNTRIES = {
+  // id: ISO alpha-2, population in millions (used for birth/death simulation)
+  // infected / dead / cured: absolute numbers
+  // headline: short alert text (empty string = no alert)
+  // cured: 0 means not cured
+
+  US:  { name:"United States",  pop:335_000_000, infected:142000, dead:8900,  cured:0,     headline:"Outbreak spreads to 48 states." },
+  IN:  { name:"India",          pop:1_428_000_000, infected:310000, dead:14200, cured:5000, headline:"Emergency protocols activated." },
+  CN:  { name:"China",          pop:1_410_000_000, infected:85000,  dead:3200,  cured:12000, headline:"Quarantine zones expanded." },
+  BR:  { name:"Brazil",         pop:215_000_000, infected:67000,  dead:4100,  cured:0,     headline:"Amazon region heavily affected." },
+  RU:  { name:"Russia",         pop:144_000_000, infected:34000,  dead:2200,  cured:0,     headline:"" },
+  DE:  { name:"Germany",        pop:84_000_000,  infected:22000,  dead:980,   cured:8000,  headline:"Vaccine trials underway in Berlin." },
+  GB:  { name:"United Kingdom", pop:67_000_000,  infected:18000,  dead:1100,  cured:3200,  headline:"" },
+  FR:  { name:"France",         pop:68_000_000,  infected:15000,  dead:890,   cured:2100,  headline:"" },
+  JP:  { name:"Japan",          pop:124_000_000, infected:9800,   dead:540,   cured:4500,  headline:"Containment partially successful." },
+  KR:  { name:"South Korea",    pop:51_000_000,  infected:4200,   dead:210,   cured:3900,  headline:"" },
+  AU:  { name:"Australia",      pop:26_000_000,  infected:3100,   dead:120,   cured:2800,  headline:"" },
+  CA:  { name:"Canada",         pop:38_000_000,  infected:12000,  dead:670,   cured:0,     headline:"" },
+  MX:  { name:"Mexico",         pop:128_000_000, infected:29000,  dead:2100,  cured:0,     headline:"" },
+  ZA:  { name:"South Africa",   pop:60_000_000,  infected:18000,  dead:1400,  cured:0,     headline:"" },
+  NG:  { name:"Nigeria",        pop:220_000_000, infected:41000,  dead:3300,  cured:0,     headline:"" },
+  EG:  { name:"Egypt",          pop:104_000_000, infected:14000,  dead:900,   cured:0,     headline:"" },
+  IT:  { name:"Italy",          pop:60_000_000,  infected:17000,  dead:1200,  cured:1800,  headline:"" },
+  ES:  { name:"Spain",          pop:47_000_000,  infected:11000,  dead:740,   cured:900,   headline:"" },
+  AR:  { name:"Argentina",      pop:46_000_000,  infected:8200,   dead:520,   cured:0,     headline:"" },
+  ID:  { name:"Indonesia",      pop:277_000_000, infected:22000,  dead:1800,  cured:0,     headline:"" },
+  PK:  { name:"Pakistan",       pop:231_000_000, infected:19000,  dead:1500,  cured:0,     headline:"" },
+  BD:  { name:"Bangladesh",     pop:170_000_000, infected:11000,  dead:800,   cured:0,     headline:"" },
+  TR:  { name:"Turkey",         pop:85_000_000,  infected:13000,  dead:700,   cured:0,     headline:"" },
+  SA:  { name:"Saudi Arabia",   pop:36_000_000,  infected:4400,   dead:280,   cured:0,     headline:"" },
+  UA:  { name:"Ukraine",        pop:44_000_000,  infected:7800,   dead:490,   cured:0,     headline:"" },
+  PL:  { name:"Poland",         pop:38_000_000,  infected:5200,   dead:310,   cured:0,     headline:"" },
+  SE:  { name:"Sweden",         pop:10_000_000,  infected:2200,   dead:140,   cured:1900,  headline:"" },
+  NL:  { name:"Netherlands",    pop:17_000_000,  infected:4100,   dead:220,   cured:1200,  headline:"" },
+  NO:  { name:"Norway",         pop:5_000_000,   infected:800,    dead:40,    cured:700,   headline:"" },
+  CH:  { name:"Switzerland",    pop:8_000_000,   infected:1900,   dead:110,   cured:1500,  headline:"" },
+  CL:  { name:"Chile",          pop:19_000_000,  infected:3200,   dead:190,   cured:0,     headline:"" },
+  CO:  { name:"Colombia",       pop:51_000_000,  infected:7100,   dead:480,   cured:0,     headline:"" },
+  KE:  { name:"Kenya",          pop:54_000_000,  infected:5900,   dead:420,   cured:0,     headline:"" },
+  ET:  { name:"Ethiopia",       pop:122_000_000, infected:8400,   dead:660,   cured:0,     headline:"" },
+  GH:  { name:"Ghana",          pop:33_000_000,  infected:3100,   dead:230,   cured:0,     headline:"" },
+  IQ:  { name:"Iraq",           pop:42_000_000,  infected:6200,   dead:410,   cured:0,     headline:"" },
+  IR:  { name:"Iran",           pop:86_000_000,  infected:14000,  dead:980,   cured:0,     headline:"" },
+  TH:  { name:"Thailand",       pop:70_000_000,  infected:5500,   dead:320,   cured:4100,  headline:"" },
+  VN:  { name:"Vietnam",        pop:98_000_000,  infected:4200,   dead:260,   cured:3800,  headline:"" },
+  MY:  { name:"Malaysia",       pop:33_000_000,  infected:2800,   dead:170,   cured:2200,  headline:"" },
+  PH:  { name:"Philippines",    pop:114_000_000, infected:9100,   dead:590,   cured:0,     headline:"" },
+  NZ:  { name:"New Zealand",    pop:5_000_000,   infected:0,      dead:0,     cured:0,     headline:"" },
+  PT:  { name:"Portugal",       pop:10_000_000,  infected:2100,   dead:130,   cured:1800,  headline:"" },
+  GR:  { name:"Greece",         pop:11_000_000,  infected:2400,   dead:150,   cured:1100,  headline:"" },
+  HU:  { name:"Hungary",        pop:10_000_000,  infected:1800,   dead:110,   cured:0,     headline:"" },
+  RO:  { name:"Romania",        pop:19_000_000,  infected:2900,   dead:190,   cured:0,     headline:"" },
+  CZ:  { name:"Czechia",        pop:11_000_000,  infected:1600,   dead:95,    cured:0,     headline:"" },
+  BE:  { name:"Belgium",        pop:11_000_000,  infected:2700,   dead:180,   cured:1200,  headline:"" },
+  AT:  { name:"Austria",        pop:9_000_000,   infected:1400,   dead:82,    cured:1100,  headline:"" },
+  DK:  { name:"Denmark",        pop:6_000_000,   infected:900,    dead:50,    cured:800,   headline:"" },
+  FI:  { name:"Finland",        pop:5_000_000,   infected:700,    dead:38,    cured:600,   headline:"" },
+  IE:  { name:"Ireland",        pop:5_000_000,   infected:800,    dead:44,    cured:700,   headline:"" },
+  IL:  { name:"Israel",         pop:9_000_000,   infected:2100,   dead:120,   cured:1800,  headline:"" },
+  AF:  { name:"Afghanistan",    pop:41_000_000,  infected:4800,   dead:380,   cured:0,     headline:"" },
+  DZ:  { name:"Algeria",        pop:45_000_000,  infected:5100,   dead:360,   cured:0,     headline:"" },
+  MA:  { name:"Morocco",        pop:37_000_000,  infected:3900,   dead:270,   cured:0,     headline:"" },
+  PE:  { name:"Peru",           pop:33_000_000,  infected:5400,   dead:380,   cured:0,     headline:"" },
+  VE:  { name:"Venezuela",      pop:29_000_000,  infected:4100,   dead:300,   cured:0,     headline:"" },
+  MM:  { name:"Myanmar",        pop:54_000_000,  infected:6200,   dead:450,   cured:0,     headline:"" },
+  TZ:  { name:"Tanzania",       pop:63_000_000,  infected:4700,   dead:360,   cured:0,     headline:"" },
+  UZ:  { name:"Uzbekistan",     pop:35_000_000,  infected:2900,   dead:190,   cured:0,     headline:"" },
+  MZ:  { name:"Mozambique",     pop:32_000_000,  infected:3100,   dead:240,   cured:0,     headline:"" },
+  AO:  { name:"Angola",         pop:35_000_000,  infected:2800,   dead:210,   cured:0,     headline:"" },
+  SO:  { name:"Somalia",        pop:17_000_000,  infected:1900,   dead:150,   cured:0,     headline:"" },
+  SD:  { name:"Sudan",          pop:46_000_000,  infected:4200,   dead:310,   cured:0,     headline:"" },
+  IQ:  { name:"Iraq",           pop:42_000_000,  infected:6200,   dead:410,   cured:0,     headline:"" },
+  SY:  { name:"Syria",          pop:22_000_000,  infected:2100,   dead:160,   cured:0,     headline:"" },
+  YE:  { name:"Yemen",          pop:33_000_000,  infected:2900,   dead:220,   cured:0,     headline:"" },
+  LY:  { name:"Libya",          pop:7_000_000,   infected:900,    dead:70,    cured:0,     headline:"" },
+  TN:  { name:"Tunisia",        pop:12_000_000,  infected:1400,   dead:100,   cured:0,     headline:"" },
+  SN:  { name:"Senegal",        pop:17_000_000,  infected:1800,   dead:130,   cured:0,     headline:"" },
+  CM:  { name:"Cameroon",       pop:27_000_000,  infected:2600,   dead:200,   cured:0,     headline:"" },
+  CI:  { name:"Côte d'Ivoire",  pop:27_000_000,  infected:2500,   dead:190,   cured:0,     headline:"" },
+  ZM:  { name:"Zambia",         pop:19_000_000,  infected:1900,   dead:150,   cured:0,     headline:"" },
+  ZW:  { name:"Zimbabwe",       pop:16_000_000,  infected:1600,   dead:130,   cured:0,     headline:"" },
+};
+
+/* ═══════════════════════════════════════════════════════════
+   WORLD MAP — simplified Natural Earth path data
+   Using a curated subset of countries with approximate SVG paths
+   viewBox 0 0 2000 1001
+   ═══════════════════════════════════════════════════════════ */
+
+// Simplified country paths (Natural-Earth-style, scaled to 2000x1001)
+// Each entry: [id, path_d]
+const PATHS = [
+  ["US",  "M 230 230 L 170 225 L 145 235 L 130 260 L 140 290 L 165 310 L 200 315 L 235 305 L 265 295 L 290 280 L 300 255 L 285 235 Z M 140 200 L 110 195 L 95 205 L 100 220 L 125 225 L 145 215 Z"],
+  ["CA",  "M 140 150 L 90 145 L 70 160 L 65 185 L 80 200 L 120 205 L 160 200 L 195 195 L 220 185 L 230 165 L 210 150 Z"],
+  ["MX",  "M 190 320 L 165 315 L 145 330 L 150 360 L 175 375 L 210 370 L 230 355 L 225 330 Z"],
+  ["BR",  "M 320 430 L 270 415 L 245 430 L 240 470 L 255 510 L 290 535 L 335 540 L 375 520 L 395 485 L 385 450 L 360 430 Z"],
+  ["AR",  "M 290 545 L 265 540 L 250 565 L 255 610 L 270 645 L 285 665 L 295 645 L 300 605 L 305 570 Z"],
+  ["CL",  "M 255 545 L 240 545 L 230 570 L 233 615 L 240 650 L 250 660 L 258 640 L 260 600 L 262 565 Z"],
+  ["CO",  "M 240 415 L 215 408 L 200 420 L 205 445 L 225 455 L 250 450 L 258 435 Z"],
+  ["VE",  "M 258 405 L 240 398 L 222 405 L 220 418 L 242 425 L 265 418 Z"],
+  ["PE",  "M 225 455 L 205 450 L 190 465 L 192 500 L 215 515 L 240 508 L 248 480 L 240 460 Z"],
+  ["GB",  "M 890 185 L 878 178 L 870 188 L 874 205 L 885 210 L 895 202 Z M 900 190 L 892 185 L 888 195 L 893 208 L 904 207 Z"],
+  ["IE",  "M 876 185 L 868 180 L 862 190 L 866 202 L 876 204 Z"],
+  ["FR",  "M 920 215 L 898 210 L 888 222 L 892 242 L 910 252 L 930 248 L 938 232 Z"],
+  ["ES",  "M 880 248 L 858 242 L 845 255 L 848 275 L 870 285 L 898 280 L 905 262 L 895 248 Z"],
+  ["PT",  "M 845 252 L 832 248 L 826 262 L 830 278 L 843 282 L 850 268 L 848 255 Z"],
+  ["DE",  "M 948 200 L 928 196 L 920 210 L 924 228 L 945 235 L 965 228 L 968 210 Z"],
+  ["IT",  "M 950 248 L 935 242 L 928 258 L 932 280 L 948 295 L 960 285 L 965 265 L 958 250 Z"],
+  ["CH",  "M 932 232 L 918 228 L 915 238 L 920 248 L 934 250 L 940 240 Z"],
+  ["AT",  "M 960 228 L 942 226 L 938 236 L 942 244 L 962 246 L 970 238 Z"],
+  ["PL",  "M 990 195 L 968 190 L 960 202 L 963 220 L 985 228 L 1005 222 L 1008 205 Z"],
+  ["CZ",  "M 968 205 L 950 202 L 945 212 L 950 222 L 970 225 L 980 218 L 978 208 Z"],
+  ["HU",  "M 980 228 L 960 224 L 955 235 L 960 245 L 980 248 L 998 242 L 1000 232 Z"],
+  ["RO",  "M 1010 220 L 988 216 L 980 228 L 984 248 L 1005 255 L 1025 248 L 1028 232 Z"],
+  ["SE",  "M 1000 130 L 985 120 L 975 135 L 978 165 L 992 175 L 1008 168 L 1012 148 Z"],
+  ["NO",  "M 985 108 L 965 100 L 950 115 L 955 145 L 972 155 L 990 148 L 998 130 Z"],
+  ["FI",  "M 1020 118 L 1000 110 L 990 125 L 994 155 L 1012 162 L 1030 155 L 1035 138 Z"],
+  ["DK",  "M 968 168 L 958 162 L 952 172 L 956 185 L 968 188 L 976 180 Z"],
+  ["NL",  "M 928 188 L 918 184 L 914 194 L 918 205 L 930 208 L 938 200 Z"],
+  ["BE",  "M 928 205 L 916 202 L 912 212 L 916 222 L 930 224 L 938 216 Z"],
+  ["UA",  "M 1050 210 L 1018 205 L 1008 218 L 1012 242 L 1038 255 L 1068 248 L 1075 228 Z"],
+  ["TR",  "M 1075 252 L 1042 248 L 1032 262 L 1036 280 L 1060 288 L 1092 282 L 1098 265 Z"],
+  ["IL",  "M 1075 288 L 1065 285 L 1062 298 L 1068 310 L 1078 312 L 1082 298 Z"],
+  ["IQ",  "M 1098 268 L 1078 265 L 1070 278 L 1074 300 L 1095 308 L 1115 300 L 1118 280 Z"],
+  ["IR",  "M 1130 258 L 1105 252 L 1095 268 L 1100 295 L 1125 308 L 1155 300 L 1162 278 L 1148 260 Z"],
+  ["SY",  "M 1078 252 L 1060 248 L 1054 260 L 1058 275 L 1080 280 L 1095 272 L 1094 258 Z"],
+  ["SA",  "M 1105 308 L 1075 300 L 1062 315 L 1068 348 L 1095 362 L 1130 355 L 1140 328 L 1125 310 Z"],
+  ["YE",  "M 1095 355 L 1065 348 L 1058 362 L 1065 378 L 1092 382 L 1115 372 L 1115 358 Z"],
+  ["AF",  "M 1188 258 L 1162 252 L 1150 265 L 1154 292 L 1178 305 L 1205 298 L 1210 272 Z"],
+  ["PK",  "M 1218 272 L 1190 268 L 1180 282 L 1185 310 L 1212 322 L 1240 315 L 1245 290 Z"],
+  ["IN",  "M 1245 285 L 1218 278 L 1205 298 L 1210 348 L 1238 378 L 1268 368 L 1278 330 L 1262 295 Z"],
+  ["BD",  "M 1275 308 L 1258 305 L 1252 318 L 1258 335 L 1278 340 L 1288 328 L 1285 312 Z"],
+  ["MM",  "M 1295 318 L 1278 315 L 1270 330 L 1275 358 L 1298 368 L 1318 358 L 1320 335 Z"],
+  ["CN",  "M 1415 220 L 1350 210 L 1305 225 L 1280 258 L 1285 310 L 1322 340 L 1380 348 L 1432 335 L 1458 300 L 1455 258 L 1438 228 Z"],
+  ["TH",  "M 1318 368 L 1298 362 L 1290 378 L 1295 405 L 1318 415 L 1338 405 L 1338 382 Z"],
+  ["VN",  "M 1342 338 L 1324 332 L 1318 348 L 1322 388 L 1342 398 L 1358 385 L 1355 355 Z"],
+  ["MY",  "M 1340 418 L 1318 412 L 1312 428 L 1318 445 L 1342 450 L 1360 440 L 1358 425 Z"],
+  ["PH",  "M 1405 360 L 1388 355 L 1382 368 L 1388 390 L 1408 395 L 1422 382 L 1418 365 Z"],
+  ["ID",  "M 1355 445 L 1325 438 L 1315 452 L 1322 475 L 1355 485 L 1392 478 L 1398 458 L 1375 445 Z M 1408 448 L 1392 445 L 1388 458 L 1395 472 L 1415 475 L 1425 462 Z"],
+  ["JP",  "M 1478 225 L 1462 220 L 1455 235 L 1460 258 L 1480 265 L 1495 252 L 1492 232 Z M 1500 248 L 1485 245 L 1480 258 L 1485 272 L 1500 275 L 1510 265 Z"],
+  ["KR",  "M 1458 248 L 1442 244 L 1436 258 L 1441 272 L 1458 276 L 1470 268 L 1468 252 Z"],
+  ["UZ",  "M 1215 238 L 1190 232 L 1182 245 L 1188 262 L 1215 270 L 1238 262 L 1240 245 Z"],
+  ["RU",  "M 1000 100 L 950 92 L 870 88 L 800 95 L 740 110 L 700 130 L 690 165 L 720 188 L 800 198 L 900 202 L 980 195 L 1040 182 L 1080 165 L 1100 148 L 1120 130 L 1050 118 L 1020 108 Z M 1100 110 L 1060 105 L 1042 118 L 1050 148 L 1082 158 L 1115 148 L 1120 128 Z M 1150 108 L 1118 105 L 1108 118 L 1115 148 L 1148 158 L 1180 148 L 1185 125 Z M 1300 120 L 1260 115 L 1248 130 L 1255 160 L 1288 170 L 1320 160 L 1325 138 Z M 1380 132 L 1338 128 L 1326 142 L 1332 172 L 1368 182 L 1400 172 L 1405 150 Z M 1458 148 L 1415 142 L 1402 158 L 1408 188 L 1448 198 L 1480 188 L 1485 165 Z M 1515 158 L 1478 152 L 1466 168 L 1472 198 L 1510 208 L 1542 198 L 1548 175 Z"],
+  ["EG",  "M 1052 305 L 1028 300 L 1018 315 L 1022 345 L 1050 355 L 1078 348 L 1080 320 Z"],
+  ["LY",  "M 998 298 L 970 292 L 958 308 L 962 345 L 992 358 L 1022 350 L 1025 318 Z"],
+  ["TN",  "M 960 278 L 945 272 L 938 285 L 942 308 L 962 315 L 978 308 L 978 288 Z"],
+  ["DZ",  "M 955 285 L 918 278 L 905 295 L 910 348 L 948 362 L 988 355 L 992 318 L 975 292 Z"],
+  ["MA",  "M 885 278 L 862 272 L 852 288 L 858 322 L 888 332 L 912 325 L 915 298 L 900 280 Z"],
+  ["SD",  "M 1075 335 L 1042 328 L 1028 345 L 1032 388 L 1062 402 L 1095 395 L 1102 365 Z"],
+  ["ET",  "M 1102 368 L 1072 362 L 1060 378 L 1065 415 L 1095 428 L 1125 420 L 1130 390 Z"],
+  ["SO",  "M 1135 378 L 1112 372 L 1105 388 L 1112 425 L 1138 438 L 1162 428 L 1162 398 Z"],
+  ["KE",  "M 1095 425 L 1068 418 L 1058 435 L 1065 468 L 1095 480 L 1125 472 L 1128 445 Z"],
+  ["TZ",  "M 1095 482 L 1065 475 L 1055 492 L 1062 528 L 1095 542 L 1128 532 L 1130 500 Z"],
+  ["ZA",  "M 1042 595 L 1008 588 L 995 608 L 1000 648 L 1032 665 L 1068 658 L 1075 625 L 1058 600 Z"],
+  ["ZM",  "M 1050 525 L 1018 518 L 1008 535 L 1014 565 L 1048 578 L 1080 570 L 1082 542 Z"],
+  ["ZW",  "M 1085 555 L 1060 548 L 1050 562 L 1055 592 L 1082 602 L 1108 594 L 1110 568 Z"],
+  ["MZ",  "M 1108 530 L 1082 524 L 1072 542 L 1078 582 L 1108 598 L 1135 588 L 1138 555 Z"],
+  ["AO",  "M 990 488 L 958 480 L 945 498 L 952 542 L 988 558 L 1025 548 L 1028 515 Z"],
+  ["CM",  "M 988 415 L 962 408 L 950 425 L 955 458 L 985 470 L 1015 462 L 1018 432 Z"],
+  ["CI",  "M 875 418 L 848 412 L 838 428 L 844 458 L 875 468 L 905 460 L 908 432 Z"],
+  ["GH",  "M 905 415 L 880 408 L 870 425 L 876 458 L 908 468 L 935 460 L 938 432 Z"],
+  ["SN",  "M 820 375 L 795 368 L 785 382 L 790 408 L 820 418 L 848 410 L 850 385 Z"],
+  ["NG",  "M 965 405 L 935 398 L 922 415 L 928 452 L 962 465 L 998 455 L 1002 422 Z"],
+  ["AU",  "M 1498 488 L 1448 475 L 1415 492 L 1410 548 L 1445 598 L 1512 612 L 1568 592 L 1585 545 L 1568 498 Z"],
+  ["NZ",  "M 1612 615 L 1598 608 L 1592 625 L 1598 655 L 1618 665 L 1632 652 L 1630 628 Z"],
+];
+
+/* ═══════════════════════════════════════════════════════════
+   UTILITIES
+   ═══════════════════════════════════════════════════════════ */
+function fmt(n) {
+  if (n >= 1_000_000) return (n/1_000_000).toFixed(1) + "M";
+  if (n >= 1_000)     return (n/1_000).toFixed(1) + "K";
+  return n.toLocaleString();
+}
+
+function fmtBig(n) {
+  return n.toLocaleString();
+}
+
+function formatDate(iso) {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  } catch { return iso; }
+}
+
+// Country centroid lookup (approximate lat/lon → svg x/y)
+// x = (lon + 180) / 360 * 2000
+// y = (90 - lat) / 180 * 1001
+function ll2xy(lat, lon) {
+  return { x: (lon + 180) / 360 * 2000, y: (90 - lat) / 180 * 1001 };
+}
+
+const CENTROIDS = {
+  US: ll2xy(38,-97), CA: ll2xy(56,-96), MX: ll2xy(24,-102),
+  BR: ll2xy(-10,-53), AR: ll2xy(-34,-64), CL: ll2xy(-35,-71),
+  CO: ll2xy(4,-74),  VE: ll2xy(8,-66),  PE: ll2xy(-10,-76),
+  GB: ll2xy(54,-2),  IE: ll2xy(53,-8),  FR: ll2xy(46,2),
+  ES: ll2xy(40,-4),  PT: ll2xy(39,-8),  DE: ll2xy(51,10),
+  IT: ll2xy(42,12),  CH: ll2xy(47,8),   AT: ll2xy(47,14),
+  PL: ll2xy(52,20),  CZ: ll2xy(50,15),  HU: ll2xy(47,19),
+  RO: ll2xy(46,25),  SE: ll2xy(62,16),  NO: ll2xy(65,14),
+  FI: ll2xy(64,26),  DK: ll2xy(56,10),  NL: ll2xy(52,5),
+  BE: ll2xy(50,4),   UA: ll2xy(49,32),  TR: ll2xy(39,35),
+  IL: ll2xy(31,35),  IQ: ll2xy(33,44),  IR: ll2xy(32,53),
+  SY: ll2xy(35,38),  SA: ll2xy(24,45),  YE: ll2xy(15,48),
+  AF: ll2xy(33,65),  PK: ll2xy(30,69),  IN: ll2xy(21,78),
+  BD: ll2xy(24,90),  MM: ll2xy(17,96),  CN: ll2xy(35,105),
+  TH: ll2xy(15,101), VN: ll2xy(16,108), MY: ll2xy(4,110),
+  PH: ll2xy(13,122), ID: ll2xy(-5,118), JP: ll2xy(36,138),
+  KR: ll2xy(36,128), UZ: ll2xy(41,64),  RU: ll2xy(60,100),
+  EG: ll2xy(27,30),  LY: ll2xy(27,17),  TN: ll2xy(34,9),
+  DZ: ll2xy(28,3),   MA: ll2xy(32,-6),  SD: ll2xy(15,30),
+  ET: ll2xy(9,40),   SO: ll2xy(6,46),   KE: ll2xy(-1,37),
+  TZ: ll2xy(-6,35),  ZA: ll2xy(-29,25), ZM: ll2xy(-13,28),
+  ZW: ll2xy(-20,30), MZ: ll2xy(-18,35), AO: ll2xy(-11,18),
+  CM: ll2xy(4,12),   CI: ll2xy(7,-6),   GH: ll2xy(8,-1),
+  SN: ll2xy(14,-14), NG: ll2xy(10,8),   AU: ll2xy(-27,133),
+  NZ: ll2xy(-41,174),
+};
+
+/* ═══════════════════════════════════════════════════════════
+   GLOBALS
+   ═══════════════════════════════════════════════════════════ */
+let selectedId = null;
+let popLiveInterval = null;
+let popBase = 0, birthAccum = 0, deathAccum = 0;
+let popStartTime = 0;
+
+const BIRTH_RATE  = 18.5; // per 1000 per year
+const DEATH_RATE  = 7.7;  // per 1000 per year
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════════════════ */
+document.addEventListener("DOMContentLoaded", () => {
+  // Virus name
+  document.getElementById("virus-name-label").textContent = `${VIRUS_NAME} · PANDEMIC TRACKER`;
+  document.getElementById("update-time").textContent = formatDate(DATA_UPDATED);
+
+  buildMap();
+  updateGlobalStats();
+  setupMapInteraction();
+  setupPanel();
+});
+
+/* ═══════════════════════════════════════════════════════════
+   GLOBAL STATS
+   ═══════════════════════════════════════════════════════════ */
+function updateGlobalStats() {
+  let totalInfected = 0, totalDead = 0, totalCured = 0;
+  Object.values(COUNTRIES).forEach(c => {
+    totalInfected += c.infected || 0;
+    totalDead     += c.dead    || 0;
+    totalCured    += c.cured   || 0;
+  });
+  document.getElementById("global-infected").textContent = fmt(totalInfected);
+  document.getElementById("global-dead").textContent     = fmt(totalDead);
+  document.getElementById("global-cured").textContent    = fmt(totalCured);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BUILD MAP
+   ═══════════════════════════════════════════════════════════ */
+function buildMap() {
+  const group = document.getElementById("countries-group");
+  const markers = document.getElementById("markers-group");
+
+  PATHS.forEach(([id, d]) => {
+    const data = COUNTRIES[id];
+    const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", "country" + (data && data.infected > 0 ? " infected" : ""));
+    path.setAttribute("data-id", id);
+    path.setAttribute("role","button");
+
+    path.addEventListener("mouseenter", e => showTooltip(e, id));
+    path.addEventListener("mouseleave", hideTooltip);
+    path.addEventListener("click", e => { e.stopPropagation(); selectCountry(id); });
+
+    group.appendChild(path);
+  });
+
+  // Place markers using centroids
+  Object.entries(COUNTRIES).forEach(([id, data]) => {
+    const c = CENTROIDS[id];
+    if (!c) return;
+
+    if (data.infected > 0) {
+      // Infected dot + ring
+      const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+      g.setAttribute("class","marker-group");
+      g.setAttribute("data-marker", id);
+
+      const ring = document.createElementNS("http://www.w3.org/2000/svg","circle");
+      ring.setAttribute("cx", c.x); ring.setAttribute("cy", c.y);
+      ring.setAttribute("r","7"); ring.setAttribute("class","infected-ring");
+
+      const dot = document.createElementNS("http://www.w3.org/2000/svg","circle");
+      dot.setAttribute("cx", c.x); dot.setAttribute("cy", c.y);
+      dot.setAttribute("r","3.5"); dot.setAttribute("class","infected-dot");
+
+      g.appendChild(ring); g.appendChild(dot);
+      markers.appendChild(g);
+    }
+
+    if (data.cured > 0) {
+      // Cure cross icon
+      const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+      g.setAttribute("class","marker-group");
+
+      const cross = document.createElementNS("http://www.w3.org/2000/svg","g");
+      cross.setAttribute("transform", `translate(${c.x + 8}, ${c.y - 8})`);
+
+      const rect1 = document.createElementNS("http://www.w3.org/2000/svg","rect");
+      rect1.setAttribute("x","-1.5"); rect1.setAttribute("y","-5");
+      rect1.setAttribute("width","3"); rect1.setAttribute("height","10");
+      rect1.setAttribute("rx","1.5"); rect1.setAttribute("fill","#30c060");
+
+      const rect2 = document.createElementNS("http://www.w3.org/2000/svg","rect");
+      rect2.setAttribute("x","-5"); rect2.setAttribute("y","-1.5");
+      rect2.setAttribute("width","10"); rect2.setAttribute("height","3");
+      rect2.setAttribute("rx","1.5"); rect2.setAttribute("fill","#30c060");
+
+      cross.appendChild(rect1); cross.appendChild(rect2);
+      g.appendChild(cross);
+      markers.appendChild(g);
+    }
+
+    if (data.dead > 0) {
+      // Skull icon offset
+      const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+      g.setAttribute("class","marker-group");
+      const t = document.createElementNS("http://www.w3.org/2000/svg","text");
+      t.setAttribute("x", c.x - 8); t.setAttribute("y", c.y + 3);
+      t.setAttribute("font-size","10"); t.setAttribute("fill","#606068");
+      t.setAttribute("text-anchor","middle");
+      t.textContent = "💀";
+      g.appendChild(t);
+      markers.appendChild(g);
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOOLTIP
+   ═══════════════════════════════════════════════════════════ */
+const tooltip = document.getElementById("tooltip");
+function showTooltip(e, id) {
+  const data = COUNTRIES[id];
+  if (!data) return;
+  tooltip.textContent = data.name + (data.infected > 0 ? ` · ${fmt(data.infected)} infected` : "");
+  tooltip.style.opacity = "1";
+  moveTooltip(e);
+}
+function moveTooltip(e) {
+  tooltip.style.left = (e.clientX + 14) + "px";
+  tooltip.style.top  = (e.clientY - 10) + "px";
+}
+function hideTooltip() { tooltip.style.opacity = "0"; }
+document.addEventListener("mousemove", e => {
+  if (tooltip.style.opacity === "1") moveTooltip(e);
+});
+
+/* ═══════════════════════════════════════════════════════════
+   SELECT COUNTRY
+   ═══════════════════════════════════════════════════════════ */
+function selectCountry(id) {
+  const data = COUNTRIES[id];
+  if (!data) return;
+
+  // Deselect previous
+  document.querySelectorAll(".country.selected").forEach(el => el.classList.remove("selected"));
+  const el = document.querySelector(`.country[data-id="${id}"]`);
+  if (el) el.classList.add("selected");
+
+  selectedId = id;
+  openPanel(id, data);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PANEL
+   ═══════════════════════════════════════════════════════════ */
+function openPanel(id, data) {
+  document.getElementById("panel-country-name").textContent = data.name;
+  document.getElementById("panel-headline").textContent =
+    data.headline || `No active alerts for ${data.name}.`;
+
+  document.getElementById("p-infected").textContent = fmtBig(data.infected || 0);
+  document.getElementById("p-dead").textContent     = fmtBig(data.dead    || 0);
+  document.getElementById("p-cured").textContent    = fmtBig(data.cured   || 0);
+  document.getElementById("p-population").textContent = fmtBig(data.pop);
+
+  // Start live population ticker
+  startPopTicker(data.pop);
+
+  document.getElementById("panel").classList.add("open");
+}
+
+function closePanel() {
+  document.getElementById("panel").classList.remove("open");
+  selectedId = null;
+  document.querySelectorAll(".country.selected").forEach(el => el.classList.remove("selected"));
+  stopPopTicker();
+}
+
+function setupPanel() {
+  document.getElementById("panel-close").addEventListener("click", closePanel);
+  document.getElementById("map-wrap").addEventListener("click", e => {
+    if (e.target === document.getElementById("map-svg") || e.target === document.getElementById("map-wrap")) {
+      closePanel();
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LIVE POPULATION TICKER
+   ═══════════════════════════════════════════════════════════ */
+function startPopTicker(pop) {
+  stopPopTicker();
+  popBase = pop;
+  birthAccum = 0;
+  deathAccum = 0;
+  popStartTime = Date.now();
+
+  // births and deaths per ms
+  const birthsPerMs = (pop * BIRTH_RATE / 1000) / (365.25 * 24 * 3600 * 1000);
+  const deathsPerMs = (pop * DEATH_RATE / 1000) / (365.25 * 24 * 3600 * 1000);
+
+  popLiveInterval = setInterval(() => {
+    const elapsed = Date.now() - popStartTime;
+    birthAccum = Math.floor(birthsPerMs * elapsed);
+    deathAccum = Math.floor(deathsPerMs * elapsed);
+
+    const currentPop = popBase + birthAccum - deathAccum;
+    document.getElementById("p-population").textContent = fmtBig(currentPop);
+    document.getElementById("live-births").textContent  = fmt(birthAccum);
+    document.getElementById("live-deaths").textContent  = fmt(deathAccum);
+  }, 500);
+}
+
+function stopPopTicker() {
+  if (popLiveInterval) { clearInterval(popLiveInterval); popLiveInterval = null; }
+  document.getElementById("live-births").textContent = "0";
+  document.getElementById("live-deaths").textContent = "0";
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MAP PAN / ZOOM
+   ═══════════════════════════════════════════════════════════ */
+function setupMapInteraction() {
+  const svg = document.getElementById("map-svg");
+  const g1  = document.getElementById("countries-group");
+  const g2  = document.getElementById("markers-group");
+
+  let scale = 1, tx = 0, ty = 0;
+  let dragging = false, startX, startY, startTx, startTy;
+
+  function applyTransform() {
+    const t = `translate(${tx}px,${ty}px) scale(${scale})`;
+    g1.style.transform = t;
+    g2.style.transform = t;
+    g1.style.transformOrigin = "0 0";
+    g2.style.transformOrigin = "0 0";
+  }
+
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const newScale = Math.min(12, Math.max(0.8, scale * factor));
+    tx = mx - (mx - tx) * (newScale / scale);
+    ty = my - (my - ty) * (newScale / scale);
+    scale = newScale;
+    applyTransform();
+  }, { passive: false });
+
+  svg.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    startTx = tx; startTy = ty;
+  });
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    tx = startTx + (e.clientX - startX);
+    ty = startTy + (e.clientY - startY);
+    applyTransform();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+
+  // Touch
+  let lastDist = null;
+  svg.addEventListener("touchstart", e => {
+    if (e.touches.length === 1) {
+      dragging = true;
+      startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      startTx = tx; startTy = ty;
+    }
+    lastDist = null;
+  }, { passive: true });
+  svg.addEventListener("touchmove", e => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (lastDist) {
+        const factor = dist / lastDist;
+        scale = Math.min(12, Math.max(0.8, scale * factor));
+        applyTransform();
+      }
+      lastDist = dist;
+      dragging = false;
+    } else if (dragging && e.touches.length === 1) {
+      tx = startTx + (e.touches[0].clientX - startX);
+      ty = startTy + (e.touches[0].clientY - startY);
+      applyTransform();
+    }
+  }, { passive: true });
+  svg.addEventListener("touchend", () => { dragging = false; lastDist = null; });
+}
+</script>
+</body>
+</html>
